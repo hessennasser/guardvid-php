@@ -1,0 +1,40 @@
+{
+    "name": "guardvid/guardvid-php",
+    "description": "GuardVid for PHP and Laravel: viewing passes, uploads, students, devices and webhooks.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["guardvid", "video", "laravel", "course", "watermark"],
+    "homepage": "https://guardvid.com",
+    "require": {
+        "php": ">=7.4",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^6.48 || ^7.61 || ^8.42 || ^9.21 || ^10.15",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^9.6 || ^10.5 || ^11.5"
+    },
+    "suggest": {
+        "laravel/framework": "Laravel 9 to 12, for the player component, the routes and the events"
+    },
+    "autoload": {
+        "psr-4": { "GuardVid\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "GuardVid\\Tests\\": "tests/" }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "stan": "phpstan analyse --memory-limit=1G"
+    },
+    "extra": {
+        "laravel": {
+            "providers": ["GuardVid\\Laravel\\GuardVidServiceProvider"],
+            "aliases": { "GuardVid": "GuardVid\\Laravel\\Facades\\GuardVid" }
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
