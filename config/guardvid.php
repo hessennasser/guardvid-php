@@ -33,6 +33,6 @@ return [
      * The player. Keep the version in the address, so that a new one does not
      * change your pages by surprise. You can also serve the file yourself.
      */
-    'player_url' => 'https://cdn.jsdelivr.net/npm/@guardvideo/player-sdk@3.16.1/dist/vanilla/guardvideo-player.min.js',
+    'player_url' => 'https://cdn.jsdelivr.net/npm/@guardvideo/player-sdk@3.17.0/dist/vanilla/guardvideo-player.min.js',
 
 ];

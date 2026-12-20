@@ -55,7 +55,7 @@ echo json_encode($pass);
 
 ```html
 <div id="lesson" style="aspect-ratio: 16 / 9"></div>
-<script src="https://cdn.jsdelivr.net/npm/@guardvideo/player-sdk@3.16.1/dist/vanilla/guardvideo-player.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@guardvideo/player-sdk@3.17.0/dist/vanilla/guardvideo-player.min.js"></script>
 <script>
     GuardVideoPlayer.create('lesson', 'THE-VIDEO-ID', {
         embedTokenEndpoint: '/pass.php',
