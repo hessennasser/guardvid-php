@@ -23,6 +23,8 @@ final class Videos extends Resource
         'mov' => 'video/quicktime',
     ];
     private const DETAILS = ['title', 'description', 'folderId', 'tags', 'protectionProfile'];
+    /** Fixed at upload, because the files are made then. */
+    private const NEW_DETAILS = ['title', 'description', 'folderId', 'tags', 'protectionProfile', 'contentType', 'qualities'];
 
     /**
      * One page of videos, newest first: data and pagination.
@@ -75,20 +77,27 @@ final class Videos extends Resource
      * Uploads a file of up to 64 MB in one request. Use uploadLarge() for more.
      *
      * Details: title (the file's name when left out), description, folderId,
-     * tags, protectionProfile (traced or plain), type, idempotencyKey.
+     * tags, protectionProfile (traced or plain), type, idempotencyKey, and
+     * - contentType: what the lesson shows: mixed, screen or camera.
+     * - qualities: the ones to make, such as [720, 480], of 1080, 720, 480, 360, and 240 without tracing.
+     * What you leave out of the two is as the folder says, or else mixed and
+     * every quality that fits the file. Both are fixed at upload.
      *
      * @param array<string,mixed> $details
      * @return array<array-key,mixed> The video, still being prepared. See wait().
      */
     public function upload(string $path, array $details = []): array
     {
-        Options::check($details, array_merge(self::DETAILS, ['type', 'idempotencyKey']));
+        Options::check($details, array_merge(self::NEW_DETAILS, ['type', 'idempotencyKey']));
         $type = Options::text($details, 'type', self::TYPES[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? '');
         if ($type === '') {
             throw new \InvalidArgumentException('Give the type of the file: video/mp4, video/webm or video/quicktime.');
         }
         $form = new Multipart();
-        $fields = Options::only($details, self::DETAILS) + ['title' => pathinfo($path, PATHINFO_FILENAME)];
+        $fields = Options::only($details, self::NEW_DETAILS) + ['title' => pathinfo($path, PATHINFO_FILENAME)];
+        if (isset($fields['qualities']) && is_array($fields['qualities'])) {
+            $fields['qualities'] = implode(',', array_filter($fields['qualities'], 'is_scalar'));
+        }
         foreach ($fields as $name => $value) {
             $form->field($name, $value);
         }
@@ -100,7 +109,8 @@ final class Videos extends Resource
      * Uploads a file of any size in parts. A part that breaks is sent again
      * from where it stopped.
      *
-     * Details: title, description, folderId, tags, protectionProfile, and
+     * Details: title, description, folderId, tags, protectionProfile,
+     * contentType and qualities as in upload(), and
      * - onProgress: function (int $sent, int $total).
      * - onStart: function (string $uploadId). Save the id to go on after a crash.
      * - resume: the id of an upload that stopped, to go on with the same file.
@@ -119,14 +129,15 @@ final class Videos extends Resource
      * Share the file with "anyone with the link" first. An address with a port
      * other than 80 and 443 is refused.
      *
-     * @param array<string,mixed> $details title, description, folderId, tags, protectionProfile, idempotencyKey.
+     * @param array<string,mixed> $details title, description, folderId, tags, protectionProfile,
+     *     contentType and qualities as in upload(), idempotencyKey.
      * @return array<array-key,mixed> The import: its videoId is the id the video will have. See wait().
      */
     public function import(string $url, array $details = []): array
     {
-        Options::check($details, array_merge(self::DETAILS, ['idempotencyKey']));
+        Options::check($details, array_merge(self::NEW_DETAILS, ['idempotencyKey']));
         return $this->client->request('POST', '/imports', [
-            'json' => ['url' => $url] + Options::only($details, self::DETAILS),
+            'json' => ['url' => $url] + Options::only($details, self::NEW_DETAILS),
         ] + Options::only($details, ['idempotencyKey']));
     }
 

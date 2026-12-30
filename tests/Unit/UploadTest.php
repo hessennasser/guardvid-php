@@ -92,7 +92,7 @@ final class UploadTest extends TestCase
     public function testASmallFileGoesInOneFormThatARepeatSendsAgainByteForByte(): void
     {
         $transport = new FakeTransport(new ConnectionException('cut'), FakeTransport::json(201, ['id' => 'v']));
-        $this->client($transport)->videos()->upload($this->file, ['title' => 'Lesson 1', 'tags' => ['a', 'b']]);
+        $this->client($transport)->videos()->upload($this->file, ['title' => 'Lesson 1', 'tags' => ['a', 'b'], 'contentType' => 'screen', 'qualities' => [720, 480]]);
         [$first, $second] = $transport->requests;
         self::assertSame($first->getBody(), $second->getBody());
         self::assertSame($first->getHeaders(), $second->getHeaders());
@@ -100,7 +100,20 @@ final class UploadTest extends TestCase
         self::assertStringContainsString("name=\"title\"\r\n\r\nLesson 1\r\n", (string) $first->getBody());
         self::assertStringContainsString("Content-Type: video/mp4\r\n\r\n" . file_get_contents($this->file) . "\r\n--", (string) $first->getBody());
         self::assertSame(2, substr_count((string) $first->getBody(), 'name="tags[]"'));
+        self::assertStringContainsString("name=\"contentType\"\r\n\r\nscreen\r\n", (string) $first->getBody());
+        self::assertStringContainsString("name=\"qualities\"\r\n\r\n720,480\r\n", (string) $first->getBody());
         self::assertSame(600.0, $first->getTimeout());
+    }
+
+    public function testQualitiesAreForNewVideosOnlyAndNotSentWhenLeftOut(): void
+    {
+        $transport = new FakeTransport(FakeTransport::json(201, ['id' => 'v']));
+        $videos = $this->client($transport)->videos();
+        $videos->upload($this->file);
+        self::assertStringNotContainsString('qualities', (string) $transport->last()->getBody());
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('qualities');
+        $videos->update('v', ['qualities' => [720]]);
     }
 
     public function testAFileWithAnUnknownTypeIsRefusedBeforeSending(): void
@@ -141,12 +154,14 @@ final class UploadTest extends TestCase
             $metadata = $request->getHeaders()['Upload-Metadata'];
             self::assertStringContainsString('title ' . base64_encode('درس'), $metadata);
             self::assertStringContainsString('tags ' . base64_encode('a,b'), $metadata);
+            self::assertStringContainsString('contentType ' . base64_encode('camera'), $metadata);
+            self::assertStringContainsString('qualities ' . base64_encode('720,480'), $metadata);
             self::assertMatchesRegularExpression('/^filename [A-Za-z0-9+\/=]+,/', $metadata);
             self::assertArrayNotHasKey('Idempotency-Key', $request->getHeaders());
             return FakeTransport::json(402, ['code' => 'PLAN_LIMIT']);
         });
         $this->expectException(PlanLimitException::class);
-        $this->client($transport)->videos()->uploadLarge($this->file, ['title' => 'درس', 'tags' => ['a', 'b']]);
+        $this->client($transport)->videos()->uploadLarge($this->file, ['title' => 'درس', 'tags' => ['a', 'b'], 'contentType' => 'camera', 'qualities' => [720, 480]]);
     }
 
     public function testAnUploadThatKeepsBreakingCanGoOnLater(): void

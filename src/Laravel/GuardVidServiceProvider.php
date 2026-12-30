@@ -61,6 +61,13 @@ final class GuardVidServiceProvider extends ServiceProvider
                 ->name(PassController::ROUTE);
         });
 
+        Route::macro('guardvidLivePasses', function (string $path = 'guardvid/live-pass') {
+            return Route::post(trim($path, '/') . '/{guardvidLesson}', [PassController::class, 'live'])
+                ->whereUuid('guardvidLesson')
+                ->withoutMiddleware([VerifyCsrfToken::class, 'Illuminate\Foundation\Http\Middleware\ValidateCsrfToken'])
+                ->name(PassController::LIVE_ROUTE);
+        });
+
         Route::macro('guardvidWebhook', function (string $path = 'guardvid/webhook') {
             return Route::post($path, WebhookController::class)
                 ->withoutMiddleware([VerifyCsrfToken::class, 'Illuminate\Foundation\Http\Middleware\ValidateCsrfToken'])

@@ -20,6 +20,7 @@ use Orchestra\Testbench\TestCase;
 final class LaravelTest extends TestCase
 {
     private const VIDEO = '11111111-2222-4333-8444-555555555555';
+    private const LESSON = '66666666-2222-4333-8444-555555555555';
 
     /** @var FakeTransport */
     private $guardvid;
@@ -42,6 +43,7 @@ final class LaravelTest extends TestCase
         // As in routes/web.php: with the session and the CSRF check.
         Route::middleware('web')->group(static function (): void {
             Route::guardvidPasses('api/pass');
+            Route::guardvidLivePasses('api/live-pass');
             Route::guardvidWebhook('hooks/guardvid');
         });
     }
@@ -164,10 +166,108 @@ final class LaravelTest extends TestCase
         self::assertStringContainsString('id="' . $first['id'] . '"', $html);
     }
 
+    public function testTheComponentLoadsThePlayerThatUpdatesItself(): void
+    {
+        $own = require dirname(__DIR__, 2) . '/config/guardvid.php';
+        $render = static function (): string {
+            return Blade::render('<x-guardvid-player :video="$id" nonce="abc" />', ['id' => self::VIDEO]);
+        };
+
+        // As installed: no hash, so a new player needs no new library.
+        self::assertStringContainsString('<script src="' . $own['player_url'] . '" nonce="abc"></script>', $render());
+
+        // A file of your own, with its hash.
+        $mine = 'sha384-' . str_repeat('A', 64);
+        config(['guardvid.player_url' => '/js/player.js', 'guardvid.player_integrity' => $mine]);
+        self::assertStringContainsString('src="/js/player.js" integrity="' . $mine . '" crossorigin="anonymous"', $render());
+    }
+
     public function testAnIdCannotBreakOutOfTheScript(): void
     {
         $html = Blade::render('<x-guardvid-player :video="$id" />', ['id' => '</script><script>alert(1)']);
         self::assertStringNotContainsString('<script>alert', $html);
+    }
+
+    private function askLive(): \Illuminate\Testing\TestResponse
+    {
+        return $this->postJson('/api/live-pass/' . self::LESSON, ['viewerName' => 'Someone Else', 'allowedDomain' => 'https://pirate.example']);
+    }
+
+    public function testTheRuleOfVideosDoesNotOpenALiveLesson(): void
+    {
+        GuardVid::whoMayWatch(static function (): bool {
+            return true;
+        });
+        $this->askLive()->assertStatus(401)->assertJsonPath('error', 'Please log in to watch this lesson.');
+        $this->actingAs($this->student())->askLive()->assertStatus(403)
+            ->assertJsonPath('error', 'Your account does not have access to this lesson.');
+        self::assertSame([], $this->guardvid->requests);
+    }
+
+    public function testAStudentWhoMayWatchLiveGetsALivePassInTheirOwnName(): void
+    {
+        $asked = [];
+        GuardVid::whoMayWatchLive(static function ($user, string $lesson) use (&$asked): bool {
+            $asked = [$user->id, $lesson];
+            return true;
+        });
+        $this->actingAs($this->student())->askLive()->assertStatus(200)->assertExactJson(['tokenId' => 't-1']);
+        self::assertSame([17, self::LESSON], $asked);
+        self::assertSame('https://api.guardvid.com/v1/live-streams/' . self::LESSON . '/passes', $this->guardvid->last()->getUrl());
+        self::assertSame([
+            'allowedDomain' => 'https://school.example',
+            'viewerId' => '17',
+            'viewerName' => 'سارة علي',
+            'viewerEmail' => 'sara@example.com',
+            'expiresInMinutes' => 240,
+        ], json_decode((string) $this->guardvid->last()->getBody(), true));
+    }
+
+    public function testALivePassIsForTheOneSiteTheStudentIsOn(): void
+    {
+        config(['guardvid.allowed_domains' => ['https://a.example', 'https://school.example'], 'guardvid.live_pass_minutes' => 90]);
+        GuardVid::whoMayWatchLive(static function (): array {
+            return ['viewerName' => '01012345678'];
+        });
+        $this->actingAs($this->student())->post('https://school.example/api/live-pass/' . self::LESSON)->assertStatus(200);
+        $sent = json_decode((string) $this->guardvid->last()->getBody(), true);
+        self::assertSame(['https://school.example', '01012345678', 90], [$sent['allowedDomain'], $sent['viewerName'], $sent['expiresInMinutes']]);
+    }
+
+    public function testAnEndedLiveLessonIsSaidAndOtherReasonsAreNot(): void
+    {
+        GuardVid::whoMayWatchLive(static function (): bool {
+            return true;
+        });
+        $this->app->instance(Client::class, new Client('k', ['retries' => 0, 'transport' => new FakeTransport(
+            FakeTransport::json(409, ['code' => 'LIVE_ENDED', 'message' => 'This lesson has ended']),
+            FakeTransport::json(403, ['code' => 'LIVE_NOT_IN_PLAN', 'message' => 'Live lessons are not in your plan.']),
+            FakeTransport::json(404, ['message' => 'Not Found'])
+        )]));
+        $this->app->setLocale('ar');
+        $this->actingAs($this->student())->askLive()->assertStatus(409)->assertJsonPath('error', 'انتهى هذا الدرس المباشر.');
+        $this->app->setLocale('en');
+        foreach ([403, 404] as $status) {
+            $answer = $this->askLive()->assertStatus(502)->assertJsonPath('error', 'This lesson cannot be played right now.');
+            self::assertStringNotContainsString('plan', (string) $answer->getContent());
+        }
+    }
+
+    public function testTheComponentPrintsAPlayerInLiveMode(): void
+    {
+        $html = Blade::render('<x-guardvid-player :video="$id" live />', ['id' => self::LESSON]);
+        preg_match('/\}\)\((.+)\);/', $html, $found);
+        $settings = json_decode($found[1], true);
+        self::assertSame(self::LESSON, $settings['video']);
+        self::assertTrue($settings['options']['live']);
+        self::assertSame('/api/live-pass', $settings['options']['embedTokenEndpoint']);
+        self::assertArrayNotHasKey('forensicWatermark', $settings['options']);
+        // A video's player is as it was.
+        $html = Blade::render('<x-guardvid-player :video="$id" />', ['id' => self::VIDEO]);
+        preg_match('/\}\)\((.+)\);/', $html, $found);
+        $settings = json_decode($found[1], true);
+        self::assertArrayNotHasKey('live', $settings['options']);
+        self::assertTrue($settings['options']['forensicWatermark']);
     }
 
     /** @param array<string,mixed> $event */

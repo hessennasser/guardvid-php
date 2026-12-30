@@ -26,13 +26,27 @@ return [
      */
     'pass_minutes' => 120,
 
+    /*
+     * Minutes a pass for a live lesson lasts, from 5 to 1440. Only for accounts
+     * whose plan has live lessons.
+     */
+    'live_pass_minutes' => 240,
+
     /* The secret of your webhook, starting with whsec_. */
     'webhook_secret' => env('GUARDVID_WEBHOOK_SECRET'),
 
     /*
-     * The player. Keep the version in the address, so that a new one does not
-     * change your pages by surprise. You can also serve the file yourself.
+     * The player. This address always gives the newest version 3, so fixes and
+     * security updates need no change on your side. You can also serve a file
+     * yourself, or pin one version on a CDN.
      */
-    'player_url' => 'https://cdn.jsdelivr.net/npm/@guardvideo/player-sdk@3.17.1/dist/vanilla/guardvideo-player.min.js',
+    'player_url' => 'https://guardvid.com/player/v3/guardvideo-player.min.js',
+
+    /*
+     * For a file that never changes: its hash, and the browser runs the player
+     * only if the file it got has it (Subresource Integrity). Null with the
+     * address above, whose file is updated.
+     */
+    'player_integrity' => null,
 
 ];

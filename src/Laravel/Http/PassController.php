@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace GuardVid\Laravel\Http;
 
 use GuardVid\Client;
+use GuardVid\Exception\ConflictException;
 use GuardVid\Exception\GuardVidException;
 use GuardVid\Laravel\WatchRule;
 use Illuminate\Contracts\Config\Repository;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 final class PassController
 {
     public const ROUTE = 'guardvid.pass';
+    public const LIVE_ROUTE = 'guardvid.live-pass';
 
     public function __invoke(
         Request $request,
@@ -45,6 +47,52 @@ final class PassController
             // The reason is for you, in the log. It can speak of your plan or key.
             $errors->report($problem);
             return self::refuse('This video cannot be played right now.', 502);
+        }
+        return new JsonResponse($pass, 200, ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * The same for a live lesson, by the rule of whoMayWatchLive(). A live pass
+     * is for one site: of several in the settings, the one the student is on.
+     */
+    public function live(
+        Request $request,
+        string $guardvidLesson,
+        WatchRule $rule,
+        Repository $config,
+        ExceptionHandler $errors
+    ): JsonResponse {
+        $user = $request->user();
+        if ($user === null) {
+            return self::refuse('Please log in to watch this lesson.', 401);
+        }
+        $options = $rule->askLive($user, $guardvidLesson, $request);
+        if ($options === null) {
+            return self::refuse('Your account does not have access to this lesson.', 403);
+        }
+
+        $minutes = $config->get('guardvid.live_pass_minutes');
+        $options += self::viewer($user) + (is_numeric($minutes) ? ['expiresInMinutes' => (int) $minutes] : []);
+        $sites = $config->get('guardvid.allowed_domains') ?: $config->get('app.url');
+        $sites = array_values(array_filter((array) $sites, 'is_string'));
+        $site = $sites[0] ?? '';
+        foreach ($sites as $one) {
+            if (strcasecmp((string) parse_url($one, PHP_URL_HOST), $request->getHost()) === 0) {
+                $site = $one;
+            }
+        }
+        try {
+            $pass = app(Client::class)->liveLessons()->createPass($guardvidLesson, $site, $options);
+        } catch (ConflictException $problem) {
+            if (strncmp($problem->getErrorCode(), 'IDEMPOTENCY', 11) !== 0) {
+                return self::refuse('This live lesson has ended.', 409);
+            }
+            $errors->report($problem);
+            return self::refuse('This lesson cannot be played right now.', 502);
+        } catch (GuardVidException $problem) {
+            // Also when live lessons are not in your plan (403) or are turned off (404).
+            $errors->report($problem);
+            return self::refuse('This lesson cannot be played right now.', 502);
         }
         return new JsonResponse($pass, 200, ['Cache-Control' => 'no-store']);
     }

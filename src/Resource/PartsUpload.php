@@ -18,7 +18,7 @@ use GuardVid\Options;
  */
 final class PartsUpload extends Resource
 {
-    private const DETAILS = ['title', 'description', 'folderId', 'tags', 'protectionProfile'];
+    private const DETAILS = ['title', 'description', 'folderId', 'tags', 'protectionProfile', 'contentType', 'qualities'];
     /** Tries in a row in which not one byte arrived. */
     private const TRIES = 6;
 

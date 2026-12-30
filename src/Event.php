@@ -12,6 +12,7 @@ final class Event
     public const LESSON_COMPLETED = 'lesson.completed';
     public const USAGE_WARNING = 'usage.warning';
     public const SHARING_SUSPECTED = 'sharing.suspected';
+    public const PLAYER_UPDATE_REQUIRED = 'player.update_required';
     /** Sent by the test button. */
     public const TEST = 'webhook.test';
 
